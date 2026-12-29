@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>XAU/USD Position Size Calculator</title>
+<style>
+:root{color-scheme:light;--bg:#e9edf2;--card:#fff;--ink:#14202e;--mute:#566474;--line:#cbd3dd;--gold:#8a5f00;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d1622;--card:#162333;--ink:#eef3f8;--mute:#9dadc0;--line:#2d4056;--gold:#f2c552;--bad:#ff9288}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) 12px 24px}
+main{max-width:940px;margin:auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:1.35rem;padding-top:14px}
+h1 small{display:block;font-size:.85rem;font-weight:400;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.ingot{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:linear-gradient(160deg,#fff0b8,#e9b930 55%,#c99410);color:#2a1c00;text-align:center;padding:12px 26px;clip-path:polygon(5% 0,95% 0,100% 100%,0 100%)}
+#lots{font-size:clamp(2.6rem,13vw,4.2rem);font-weight:800;line-height:1.05}
+#msg{font-size:.85rem;font-weight:600;min-height:1.4em}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:10px;padding:8px}
+:focus-visible{outline:3px solid #3b82f6;outline-offset:1px}
+.ingot button{border-color:#2a1c0066;padding:3px 16px;font-size:.85rem}
+label,.lb{display:block;font-size:.88rem;color:var(--mute);margin:12px 0 5px}
+.lb:first-child{margin-top:0}
+input,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:1.1rem}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.risk button b{display:block;font-size:1.25rem}
+.risk button span{font-size:.8rem;color:var(--mute)}
+button[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold);color:var(--gold);font-weight:700}
+.hint{font-size:.82rem;color:var(--mute);margin-top:6px}
+summary{cursor:pointer;color:var(--mute);margin-top:14px}
+dl div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+dl div:last-child{border:0}
+dt{color:var(--mute)}
+dd{font-weight:650;text-align:right}
+.bad{color:var(--bad)}
+[hidden]{display:none!important}
+@media (min-width:760px){
+main{display:grid;grid-template-columns:1fr 1fr;align-items:start;grid-template-rows:auto auto 1fr}
+h1{grid-column:1/-1}
+form{grid-column:1;grid-row:2/4}
+.ingot{grid-column:2;grid-row:2;position:static}
+#out{grid-column:2;grid-row:3}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>XAU/USD position size<small>Gold, USD account. Result updates as you type.</small></h1>
+
+<section class="card ingot" aria-live="polite">
+  <div id="lots">0.00</div>
+  <div id="msg"></div>
+  <button type="button" id="copy">Copy lot size</button>
+</section>
+
+<form class="card" onsubmit="return false">
+  <label for="acc" class="lb">Account size (USD)</label>
+  <input id="acc" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 1000">
+
+  <span class="lb">Stop loss by</span>
+  <div class="row" id="modes">
+    <button type="button" data-m="pips">Pips</button>
+    <button type="button" data-m="usd">$ distance</button>
+    <button type="button" data-m="price">Price levels</button>
+  </div>
+  <div data-for="pips"><label for="sp">Stop loss (pips)</label><input id="sp" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 50"></div>
+  <div data-for="usd"><label for="su">Gold price move to stop ($)</label><input id="su" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 5"></div>
+  <div data-for="price" class="two">
+    <div><label for="en">Entry price</label><input id="en" type="number" inputmode="decimal" min="0" step="any"></div>
+    <div><label for="sl">Stop loss price</label><input id="sl" type="number" inputmode="decimal" min="0" step="any"></div>
+  </div>
+  <div class="hint" id="hint"></div>
+
+  <span class="lb">Risk per trade (lot size shown under each)</span>
+  <div class="row risk" id="risks"></div>
+  <input id="custom" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="Or type custom risk %" aria-label="Custom risk percent" style="margin-top:8px">
+
+
+  <details>
+    <summary>Broker settings</summary>
+    <label for="pip">1 pip equals</label>
+    <select id="pip"><option value="0.1">$0.10 price move</option><option value="0.01">$0.01 price move</option></select>
+    <label for="cs">Ounces in 1 lot</label>
+    <input id="cs" type="number" inputmode="decimal" min="0" step="any" value="100">
+  </details>
+  <button type="button" id="reset" style="width:100%;margin-top:14px">Reset</button>
+</form>
+
+<section class="card" id="out"><dl id="list"></dl></section>
+</main>
+
+<script>
+function calc(acc,risk,dist,cs,pip){
+  const riskAmt=acc*risk/100, perLot=dist*cs, lots=Math.floor(riskAmt/perLot*100+1e-7)/100; // round DOWN: never exceed risk
+  return {riskAmt,perLot,lots,oz:lots*cs,pipValue:lots*cs*pip,loss:lots*perLot};
+}
+const $=id=>document.getElementById(id), KEY='xau-calc';
+const IDS=['acc','custom','sp','su','en','sl','pip','cs'], PRESETS=[3.2,16,80];
+let mode='pips', preset=3.2;
+const num=id=>{const v=parseFloat($(id).value);return v>0?v:0};
+const f=(n,min=2)=>n.toLocaleString('en-US',{minimumFractionDigits:min,maximumFractionDigits:2});
+const usd=n=>'$'+f(n);
+
+$('risks').innerHTML=PRESETS.map(p=>`<button type="button" data-r="${p}"><b>${p}%</b><span></span></button>`).join('');
+
+function update(){
+  const acc=num('acc'), cs=num('cs'), pip=+$('pip').value;
+  const risk=$('custom').value!==''?num('custom'):preset;
+  let d=mode==='pips'?num('sp')*pip:mode==='usd'?num('su'):(num('en')&&num('sl'))?Math.abs(num('en')-num('sl')):0;
+  d=Math.round(d*1e5)/1e5;
+  document.querySelectorAll('[data-for]').forEach(e=>e.hidden=e.dataset.for!==mode);
+  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  $('hint').textContent=d?`Stop distance ${usd(d)} = ${f(d/pip,1)} pips`+(mode==='price'?(num('sl')<num('en')?' (buy trade)':' (sell trade)'):''):'';
+  const ready=acc&&d&&cs;
+  document.querySelectorAll('[data-r]').forEach(b=>{
+    b.setAttribute('aria-pressed',$('custom').value===''&&+b.dataset.r===preset);
+    b.querySelector('span').textContent=ready?f(calc(acc,+b.dataset.r,d,cs,pip).lots)+' lot':'– lot';
+  });
+  const ok=ready&&risk&&risk<=100, r=ok?calc(acc,risk,d,cs,pip):null;
+  $('lots').textContent=ok?f(r.lots):'0.00';
+  $('msg').textContent=risk>100||!risk?'Enter a risk between 0 and 100%':!ok?'Enter account size and stop loss':
+    r.lots?`lots. Actual risk ${f(r.loss/acc*100)}% (limit ${risk}%)`:
+    `Do not take this trade. Keep stop at ${usd(Math.floor(r.riskAmt/cs*1e4+1e-7)/100)} (${f(Math.floor(r.riskAmt/cs*1e4+1e-7)/100/pip,0)} pips) or less, or use ${usd(Math.ceil(r.perLot/risk*100-1e-7)/100)}+ account`;
+  const rows=[
+    ['Risk amount',ok&&usd(r.riskAmt)],
+    ['Actual loss at stop',ok&&`${usd(r.loss)} (${f(r.loss/acc*100)}%)`],
+    ['Position size',ok&&f(r.oz)+' oz'],
+    ['Value per pip',ok&&usd(r.pipValue)],
+    ['Loss per 1 lot',ok&&usd(r.perLot)],
+    ['Gain needed to recover one loss',risk>0&&risk<100&&f(risk/(100-risk)*100)+'%',risk>=16]
+  ];
+  $('list').innerHTML=rows.map(([k,v,w])=>`<div><dt>${k}</dt><dd class="${w?'bad':''}">${v||'–'}</dd></div>`).join('');
+  try{localStorage.setItem(KEY,JSON.stringify({mode,preset,v:IDS.map(i=>$(i).value)}))}catch(e){}
+}
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s){mode=s.mode;preset=s.preset;IDS.forEach((i,n)=>$(i).value=s.v[n])}}catch(e){}
+
+document.addEventListener('input',update);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.r){preset=+b.dataset.r;$('custom').value=''}
+  if(b.dataset.m)mode=b.dataset.m;
+  if(b.id==='reset')['acc','custom','sp','su','en','sl'].forEach(i=>$(i).value='');
+  if(b.id==='copy'){
+    const done=t=>{b.textContent=t;setTimeout(()=>b.textContent='Copy lot size',1200)};
+    try{navigator.clipboard.writeText($('lots').textContent).then(()=>done('Copied'),()=>done('Copy not allowed'))}catch(x){done('Copy not allowed')}
+    return;
+  }
+  update();
+});
+document.addEventListener('wheel',()=>{if(document.activeElement.type==='number')document.activeElement.blur()},{passive:true});
+update();
+</script>
+</body>
+</html>
